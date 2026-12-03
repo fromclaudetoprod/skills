@@ -7,6 +7,11 @@
       "name": "multi-model-review",
       "source": "./plugins/multi-model-review",
       "description": "Several AI models review your code or draft in turn, read-only, with Claude checking every claim. Also orchestrates: hands plan tasks to other models, each in its own git worktree."
+    },
+    {
+      "name": "state-file",
+      "source": "./plugins/state-file",
+      "description": "Long runs keep their facts through compaction: Claude keeps a small .claude/STATE.md current, gets nudged as the context fills, and has it handed back after every compaction. Fully automatic once installed."
     }
   ]
 }

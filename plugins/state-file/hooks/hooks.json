@@ -1,0 +1,20 @@
+{
+  "description": "Nudge Claude to keep .claude/STATE.md current as the context fills, and hand it back after compaction.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/state-file.mjs\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/state-file.mjs\" --compact", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

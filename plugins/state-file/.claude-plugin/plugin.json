@@ -1,0 +1,12 @@
+{
+  "name": "state-file",
+  "version": "1.0.0",
+  "description": "Long Claude Code runs keep their facts through compaction. Claude keeps a small .claude/STATE.md (goal, status, tests, findings, U-turns, dead ends) current while it is still sharp, gets nudged as the context fills, and has the file handed back after every compaction. Works in every project, no setup per repo.",
+  "author": {
+    "name": "From Claude to Prod",
+    "url": "https://www.fromclaudetoprod.dev"
+  },
+  "homepage": "https://www.fromclaudetoprod.dev",
+  "license": "MIT",
+  "keywords": ["compaction", "context", "state", "long-running", "agents", "hooks", "claude-code"]
+}
