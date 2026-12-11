@@ -20,7 +20,8 @@
 //
 // Design rules:
 // - Reviewers only READ. The brief carries the diff, so no reviewer needs a shell: Copilot and Claude get no
-//   shell tool at all, Codex runs in its read-only sandbox. The read-only flags are passed again on every resumed
+//   shell tool at all, Codex runs in its read-only sandbox with every MCP server and plugin
+//   from its config.toml switched off by name. The read-only flags are passed again on every resumed
 //   turn. If --repo is given and its working tree changes during a round, the round fails with exit 5.
 // - What a tool can do for YOUR account is learned per user, in ~/.claude/multi-model-review/access.json
 //   (MMR_ACCESS_FILE overrides). The plugin itself never stores anyone's account state.
@@ -31,7 +32,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { anthropicEnv, effortArgs, checkEffort, companies, hiddenTools, hostFrom, readOnlyArgs, TOOLS, SESSION_TOOLS, MODEL_ID, SESSION_ID, UsageError, safePath, quote, runTool, binOf, detect, menu, plan, record,
+import { anthropicEnv, effortArgs, checkEffort, companies, hiddenTools, hostFrom, readOnlyArgs, codexIsolation, configArg, readCodexConfig, TOOLS, SESSION_TOOLS, MODEL_ID, SESSION_ID, UsageError, safePath, quote, runTool, binOf, detect, menu, plan, record,
   jsonObjects, sumUsage, parseResult, classifyFailure, recordOutcome, repoFingerprint } from "./core.mjs";
 
 const fail = (message) => { throw new UsageError(message); };
@@ -59,10 +60,17 @@ function run() {
   let r, sid = null, chat = resume;
   if (tool === "codex") {
     // `codex exec resume` has no -s flag, so the read-only sandbox is set through config on resumed turns.
+    // The sandbox covers files only: MCP servers and plugins in the user's config.toml could still reach outside
+    // services (post a comment, update a record). Codex has no "all MCP off" switch, so each is switched off by
+    // name on every turn, fresh or resumed. A name that cannot be passed safely stops the round instead of
+    // leaving that server on. Web search stays on: it only reads.
+    const iso = codexIsolation(readCodexConfig(), { keepWebSearch: true });
+    if (iso.skipped.length) fail(`cannot switch off these Codex MCP servers/plugins for a read-only review (their names cannot be passed safely on the command line): ${iso.skipped.join(", ")}. Rename or remove them in ${path.join("~", ".codex", "config.toml")}, or review with another tool.`);
+    const isoArgs = iso.args.map((v) => (v === "-c" ? v : configArg(v)));
     const common = ["--json", "--skip-git-repo-check", "-m", model, ...effortArgs("codex", effort), "-o", quote(out)];
     const args = resume
-      ? ["exec", "resume", ...common, ...readOnlyArgs("codex", { resume: true }), resume, "-"]
-      : ["exec", ...common, ...readOnlyArgs("codex"), "-C", quote(workdir), "-"];
+      ? ["exec", "resume", ...common, ...readOnlyArgs("codex", { resume: true }), ...isoArgs, resume, "-"]
+      : ["exec", ...common, ...readOnlyArgs("codex"), "-C", quote(workdir), ...isoArgs, "-"];
     r = runTool("codex", args, { input: fs.readFileSync(brief, "utf8"), cwd: workdir, timeout: 900_000 });
   } else if (tool === "claude") {
     // Only the three read tools exist for the reviewer (--tools), and no MCP servers, skills or user settings are

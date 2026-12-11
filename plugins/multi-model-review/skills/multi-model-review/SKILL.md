@@ -205,7 +205,9 @@ report tokens only). Usage is also logged to `<X>/usage.jsonl`.
 | 6 | dialogue session not found (expired or deleted) | tell the user; offer to continue with the same model in a new session, sending a full brief that includes the exchange so far |
 | 2 | anything else | retry once, then stop and report |
 
-Read-only by flags, on every turn including resumed ones: Codex `-s read-only` (resumed: `-c sandbox_mode=read-only`);
+Read-only by flags, on every turn including resumed ones: Codex `-s read-only` (resumed: `-c sandbox_mode=read-only`),
+with every MCP server and plugin in its `config.toml` switched off by name (web search stays on); if a name cannot be
+passed safely the round exits 2 before Codex starts and names it: do not retry, tell the user or use another tool;
 Cursor `--mode ask`, never `--force` (sandbox on macOS/Linux); Gemini `--approval-mode plan` (needs GEMINI_API_KEY); Anthropic API via `ant messages create`, no tools (needs the key file in the README);
 Claude gets only Read, Grep and Glob, with no MCP servers, skills or user settings; Copilot with write, shell and web
 denied. Never use a cloud coding agent for a round.
