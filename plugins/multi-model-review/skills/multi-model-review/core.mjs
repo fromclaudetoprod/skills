@@ -81,6 +81,40 @@ export function readOnlyArgs(tool, { resume = false, platform = process.platform
   throw new Error(`no read-only flags for ${tool}`);
 }
 
+// Codex has no "all MCP off" switch (live test 2026-10-24: `-c mcp_servers={}` leaves the user's servers running).
+// Each server and plugin has to be disabled by name, from the user's own config.toml. Pure: takes the file text.
+// Servers come from `[mcp_servers.<name>]` headers (sub-tables such as `[mcp_servers.x.env]` count once), plugins
+// from `[plugins."<name>"]` headers. Returns raw values for `-c`; callers quote them with configArg.
+const KEY = `(${/"(?:[^"\\\r\n]|\\.)*"|[A-Za-z0-9_-]+/.source})`;
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._@:+\/-]*$/; // nothing cmd.exe or a TOML key would misread
+const HEADER = new RegExp(String.raw`^\s*\[\s*(mcp_servers|plugins)\s*\.\s*` + KEY);
+export function codexIsolationArgs(configText, opts) { return codexIsolation(configText, opts).args; }
+// Same, plus the names skipped because they cannot be passed safely (they stay enabled; workers report them, reviews
+// refuse to run). Workers also lose web search; a review keeps it (keepWebSearch), since searching only reads.
+export function codexIsolation(configText, { keepWebSearch = false } = {}) {
+  const names = { mcp_servers: new Set(), plugins: new Set() };
+  const skipped = [];
+  for (const line of String(configText ?? "").split(/\r?\n/)) {
+    const m = line.match(HEADER);
+    if (!m) continue;
+    const name = m[2].startsWith('"') ? m[2].slice(1, -1) : m[2];
+    if (SAFE_NAME.test(name)) names[m[1]].add(name);
+    else if (!skipped.includes(`${m[1]}.${name}`)) skipped.push(`${m[1]}.${name}`);
+  }
+  const key = (n) => (/^[A-Za-z0-9_-]+$/.test(n) ? n : `"${n}"`);
+  const args = [
+    ...[...names.mcp_servers].flatMap((n) => ["-c", `mcp_servers.${key(n)}.enabled=false`]),
+    ...[...names.plugins].flatMap((n) => ["-c", `plugins.${key(n)}.enabled=false`]),
+    ...(keepWebSearch ? [] : ["-c", 'web_search="disabled"']),
+  ];
+  return { args, skipped };
+}
+// A `-c` value holds TOML quotes. Through cmd.exe the C runtime would eat them, so wrap the value and escape them.
+export const configArg = (v, platform = process.platform) => (platform === "win32" && v.includes('"') ? `"${v.replace(/"/g, '\\"')}"` : v);
+export function readCodexConfig(codexHome = CODEX_HOME) {
+  try { return fs.readFileSync(path.join(codexHome, "config.toml"), "utf8"); } catch { return ""; }
+}
+
 export function runGit(dir, args, { input, timeout = 120_000 } = {}) {
   const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", shell: false, input, timeout, maxBuffer: 64 * 1024 * 1024 });
   return { code: r.status, out: r.stdout ?? "", err: r.stderr ?? "", spawnError: r.error ?? null };

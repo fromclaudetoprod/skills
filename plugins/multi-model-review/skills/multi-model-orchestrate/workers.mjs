@@ -5,9 +5,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  TOOLS, SESSION_TOOLS, readOnlyArgs, MODEL_ID, SESSION_ID, UsageError, CODEX_HOME, safePath, quote as quoteFor, runTool, runGit, binOf, recordOutcome,
+  TOOLS, SESSION_TOOLS, readOnlyArgs, codexIsolation, configArg, readCodexConfig, MODEL_ID, SESSION_ID, UsageError, CODEX_HOME, safePath, quote as quoteFor, runTool, runGit, binOf, recordOutcome,
   jsonObjects, sumUsage, parseResult, classifyFailure, repoFingerprint, anthropicEnv, effortArgs, checkEffort,
 } from "../multi-model-review/core.mjs";
+// Moved to core.mjs so review rounds use them too; re-exported for existing callers.
+export { codexIsolation, codexIsolationArgs, configArg, readCodexConfig } from "../multi-model-review/core.mjs";
 
 const fail = (message) => { throw new UsageError(message); };
 const TIMEOUT = 30 * 60_000;
@@ -327,38 +329,6 @@ export const parseNeeds = (text, code) => {
   });
 };
 
-// Codex has no "all MCP off" switch (live test 2026-10-24: `-c mcp_servers={}` leaves the user's servers running).
-// Each server and plugin has to be disabled by name, from the user's own config.toml. Pure: takes the file text.
-// Servers come from `[mcp_servers.<name>]` headers (sub-tables such as `[mcp_servers.x.env]` count once), plugins
-// from `[plugins."<name>"]` headers. Returns raw values for `-c`; workerArgs does the shell quoting.
-const KEY = `(${/"(?:[^"\\\r\n]|\\.)*"|[A-Za-z0-9_-]+/.source})`;
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._@:+\/-]*$/; // nothing cmd.exe or a TOML key would misread
-const HEADER = new RegExp(String.raw`^\s*\[\s*(mcp_servers|plugins)\s*\.\s*` + KEY);
-export function codexIsolationArgs(configText) { return codexIsolation(configText).args; }
-// Same, plus the names skipped because they cannot be passed safely (they stay enabled; work reports them).
-export function codexIsolation(configText) {
-  const names = { mcp_servers: new Set(), plugins: new Set() };
-  const skipped = [];
-  for (const line of String(configText ?? "").split(/\r?\n/)) {
-    const m = line.match(HEADER);
-    if (!m) continue;
-    const name = m[2].startsWith('"') ? m[2].slice(1, -1) : m[2];
-    if (SAFE_NAME.test(name)) names[m[1]].add(name);
-    else if (!skipped.includes(`${m[1]}.${name}`)) skipped.push(`${m[1]}.${name}`);
-  }
-  const key = (n) => (/^[A-Za-z0-9_-]+$/.test(n) ? n : `"${n}"`);
-  const args = [
-    ...[...names.mcp_servers].flatMap((n) => ["-c", `mcp_servers.${key(n)}.enabled=false`]),
-    ...[...names.plugins].flatMap((n) => ["-c", `plugins.${key(n)}.enabled=false`]),
-    "-c", 'web_search="disabled"',
-  ];
-  return { args, skipped };
-}
-// A `-c` value holds TOML quotes. Through cmd.exe the C runtime would eat them, so wrap the value and escape them.
-export const configArg = (v, platform = process.platform) => (platform === "win32" && v.includes('"') ? `"${v.replace(/"/g, '\\"')}"` : v);
-export function readCodexConfig(codexHome = CODEX_HOME) {
-  try { return fs.readFileSync(path.join(codexHome, "config.toml"), "utf8"); } catch { return ""; }
-}
 
 // worktree and brief are absolute and already safe. sid is the session id chosen up front (claude, gemini).
 export function workerArgs(tool, { model, worktree, brief, out, session, resume, chat, sid, isolation = [], mode = "write", platform = process.platform, code = newCode(), effort = null }) {
